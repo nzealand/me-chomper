@@ -57,7 +57,7 @@ async function enableCamera(){
     $('#cameraFallback').hidden=true;
     $('#cameraBtn').disabled=false;
     $('#cameraBtn').textContent='SNAP MY CHOMPER';
-    $('#cameraStatus').textContent='Camera ready — line up your face and snap!';
+    $('#cameraStatus').textContent='Turn sideways so your nose points right in the preview. Fit your head inside the circle.';
   }catch(e){
     if(request!==cameraRequest)return;
     stopCamera();
@@ -65,7 +65,8 @@ async function enableCamera(){
   }
 }
 function snap(){
-  const size=Math.min(video.videoWidth,video.videoHeight);
+  // Match the 80% guide in the square, mirrored preview.
+  const size=.8*Math.min(video.videoWidth,video.videoHeight);
   if(!size || video.readyState<2){
     $('#cameraStatus').textContent='Waiting for camera video. Try snapping again.';
     return;
@@ -106,7 +107,40 @@ function draw(){ctx.fillStyle='#100d2c';ctx.fillRect(0,0,W,H);for(let y=0;y<ROWS
 function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 let pausedAt;
 function drawSpirit(s){ctx.save();ctx.translate(s.px,s.py);const now=state==='paused'?pausedAt:performance.now(),frightened=now<powerUntil&&!s.eaten,flashing=powerUntil-now<1800&&Math.floor(now/180)%2===0;const bob=Math.sin(now/160+s.mood)*2;ctx.translate(0,bob);ctx.fillStyle=frightened?(flashing?'#fff7dc':'#3158c9'):s.color;ctx.beginPath();ctx.arc(0,-4,14,Math.PI,0);ctx.lineTo(14,12);ctx.lineTo(7,8);ctx.lineTo(0,13);ctx.lineTo(-7,8);ctx.lineTo(-14,12);ctx.closePath();ctx.fill();ctx.strokeStyle='#100d2c';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='white';ctx.beginPath();ctx.arc(-5,-5,4,0,7);ctx.arc(5,-5,4,0,7);ctx.fill();ctx.fillStyle='#100d2c';ctx.beginPath();ctx.arc(-4+s.dir.x*2,-4+s.dir.y*2,1.7,0,7);ctx.arc(6+s.dir.x*2,-4+s.dir.y*2,1.7,0,7);ctx.fill();ctx.restore()}
-function drawPlayer(){let angle=player.dir.a,scale=1,rot=0;if(state==='dying'){const t=(performance.now()-player.death)/1000;rot=Math.sin(t*42)*.28;scale=Math.max(.1,1-t*.65)}ctx.save();ctx.translate(player.px,player.py);ctx.rotate(angle+rot);ctx.scale(scale,scale);ctx.beginPath();ctx.arc(0,0,15,0,Math.PI*2);ctx.clip();if(portrait){ctx.rotate(-angle);ctx.drawImage(portrait,-18,-19,36,36)}else{ctx.fillStyle='#c8f13c';ctx.fillRect(-18,-18,36,36);ctx.fillStyle='#100d2c';ctx.font='bold 14px DM Mono';ctx.textAlign='center';ctx.fillText(':D',0,5)}ctx.restore();ctx.save();ctx.translate(player.px,player.py);ctx.rotate(angle+rot);ctx.scale(scale,scale);ctx.strokeStyle='#c8f13c';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,0,17,.35,Math.PI*2-.35);ctx.stroke();ctx.fillStyle='#100d2c';ctx.beginPath();ctx.moveTo(5,-7);ctx.lineTo(20,0);ctx.lineTo(5,7);ctx.closePath();ctx.fill();ctx.restore()}
+function drawPlayer(){
+  let scale=1,rot=0;
+  if(state==='dying'){
+    const t=(performance.now()-player.death)/1000;
+    rot=Math.sin(t*42)*.28;
+    scale=Math.max(.1,1-t*.65);
+  }
+  // One bite per tile, with the same phase at each turn.
+  const bite=.05+.48*Math.abs(Math.sin(Math.PI*(player.px+player.py)/TILE));
+  ctx.save();
+  ctx.translate(player.px,player.py);
+  ctx.rotate(player.dir.a+rot);
+  // Keep the profile upright when facing left.
+  ctx.scale(scale,player.dir===dirs.left ? -scale : scale);
+  ctx.beginPath();
+  ctx.arc(0,0,16,bite,Math.PI*2-bite);
+  ctx.strokeStyle='#c8f13c';
+  ctx.lineWidth=3;
+  ctx.stroke();
+  ctx.lineTo(2,0);
+  ctx.closePath();
+  ctx.clip();
+  if(portrait){
+    ctx.drawImage(portrait,-16,-16,32,32);
+  }else{
+    ctx.fillStyle='#c8f13c';
+    ctx.fillRect(-16,-16,32,32);
+    ctx.fillStyle='#100d2c';
+    ctx.font='bold 14px DM Mono';
+    ctx.textAlign='center';
+    ctx.fillText(':D',0,5);
+  }
+  ctx.restore();
+}
 function loop(now){const dt=Math.min(30,now-last);last=now;update(dt);draw();if(state!=='done')requestAnimationFrame(loop)}
 function setDir(name){if(player&&state==='playing')player.next=dirs[name]}
 document.addEventListener('keydown',e=>{
