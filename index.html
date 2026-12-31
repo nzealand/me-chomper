@@ -34,10 +34,16 @@
           <video id="video" autoplay muted playsinline></video>
           <canvas id="captureCanvas" hidden></canvas>
           <div class="face-guide"><span>nose points right →</span></div>
+          <canvas id="profilePreview" width="400" height="400" hidden></canvas>
           <div id="cameraFallback" class="camera-fallback">
             <div class="fallback-face">:D</div>
             <p>CAMERA PREVIEW</p>
           </div>
+        </div>
+        <div id="review" hidden>
+          <label>Mouth height <input id="mouthHeight" type="range" min="2" max="9" step=".25" value="5"></label>
+          <button id="flip" class="text-btn" type="button">Flip photo</button>
+          <button id="retake" class="text-btn" type="button">Retake</button>
         </div>
         <button id="cameraBtn" class="primary-btn" type="button">TURN ON CAMERA</button>
         <button id="playDefaultBtn" class="text-btn" type="button">or play with the house chomper →</button>

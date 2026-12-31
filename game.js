@@ -29,7 +29,24 @@ const POWER_TIME=7000;
 const dirs={left:{x:-1,y:0,a:Math.PI},right:{x:1,y:0,a:0},up:{x:0,y:-1,a:-Math.PI/2},down:{x:0,y:1,a:Math.PI/2}};
 
 function beep(freq=400,d=.06,type='square'){if(!audioOn)return;audioCtx??=new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.035,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+d);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+d)}
-let cameraRequest=0;
+let cameraRequest=0, mouthY=5, flipped=false;
+const preview=$('#profilePreview');
+function showReview(active){
+  preview.hidden=$('#review').hidden=!active;
+  $('#cameraBtn').textContent=active?'PLAY WITH THIS FACE':'TURN ON CAMERA';
+}
+function updatePreview(){
+  const c=preview.getContext('2d');
+  c.clearRect(0,0,400,400);
+  c.save();
+  c.translate(200,190);
+  c.scale(10,10);
+  drawProfile(c,.38);
+  c.restore();
+}
+$('#mouthHeight').oninput=e=>{mouthY=Number(e.target.value);updatePreview()};
+$('#flip').onclick=()=>{flipped=!flipped;updatePreview()};
+$('#retake').onclick=()=>{showReview(false);portrait=null;enableCamera()};
 function stopCamera(){
   cameraRequest++;
   stream?.getTracks().forEach(track=>track.stop());
@@ -41,6 +58,7 @@ function stopCamera(){
   $('#cameraStatus').textContent='';
 }
 async function enableCamera(){
+  if(!preview.hidden){startGame();return}
   if(stream){snap();return}
   const request=++cameraRequest;
   $('#cameraBtn').disabled=true;
@@ -57,7 +75,7 @@ async function enableCamera(){
     $('#cameraFallback').hidden=true;
     $('#cameraBtn').disabled=false;
     $('#cameraBtn').textContent='SNAP MY CHOMPER';
-    $('#cameraStatus').textContent='Turn sideways so your nose points right in the preview. Fit your head inside the circle.';
+    $('#cameraStatus').textContent='Face right in the circle. Line up your lips with the green mark.';
   }catch(e){
     if(request!==cameraRequest)return;
     stopCamera();
@@ -76,10 +94,17 @@ function snap(){
   context.translate(320,0);
   context.scale(-1,1);
   context.drawImage(video,(video.videoWidth-size)/2,(video.videoHeight-size)/2,size,size,0,0,320,320);
+  stopCamera();
   portrait=captureCanvas;
-  startGame();
+  flipped=false;
+  mouthY=5;
+  $('#mouthHeight').value=mouthY;
+  showReview(true);
+  updatePreview();
+  $('#cameraStatus').textContent='Face right and adjust the slider until the bite meets your lips.';
 }
 function startGame(){
+  showReview(false);
   stopCamera();
   $('#intro').hidden=true;$('#gamePanel').hidden=false;window.scrollTo({top:0,behavior:'smooth'});
   grid=MAP.map(r=>r.split(''));score=0;lives=3;state='playing';last=performance.now();powerUntil=0;
@@ -107,6 +132,27 @@ function draw(){ctx.fillStyle='#100d2c';ctx.fillRect(0,0,W,H);for(let y=0;y<ROWS
 function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 let pausedAt;
 function drawSpirit(s){ctx.save();ctx.translate(s.px,s.py);const now=state==='paused'?pausedAt:performance.now(),frightened=now<powerUntil&&!s.eaten,flashing=powerUntil-now<1800&&Math.floor(now/180)%2===0;const bob=Math.sin(now/160+s.mood)*2;ctx.translate(0,bob);ctx.fillStyle=frightened?(flashing?'#fff7dc':'#3158c9'):s.color;ctx.beginPath();ctx.arc(0,-4,14,Math.PI,0);ctx.lineTo(14,12);ctx.lineTo(7,8);ctx.lineTo(0,13);ctx.lineTo(-7,8);ctx.lineTo(-14,12);ctx.closePath();ctx.fill();ctx.strokeStyle='#100d2c';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='white';ctx.beginPath();ctx.arc(-5,-5,4,0,7);ctx.arc(5,-5,4,0,7);ctx.fill();ctx.fillStyle='#100d2c';ctx.beginPath();ctx.arc(-4+s.dir.x*2,-4+s.dir.y*2,1.7,0,7);ctx.arc(6+s.dir.x*2,-4+s.dir.y*2,1.7,0,7);ctx.fill();ctx.restore()}
+function drawProfile(c,angle){
+  // Split the circle at the lips. Only the lower segment pivots.
+  const edge=Math.asin(mouthY/16);
+  for(const jaw of [true,false]){
+    c.save();
+    if(jaw){
+      c.translate(0,mouthY);
+      c.rotate(angle);
+      c.translate(0,-mouthY);
+    }
+    c.beginPath();
+    c.arc(0,0,16,edge,Math.PI-edge,!jaw);
+    c.strokeStyle='#c8f13c';
+    c.lineWidth=2;
+    c.stroke();
+    c.clip();
+    if(flipped)c.scale(-1,1);
+    c.drawImage(portrait,-16,-16,32,32);
+    c.restore();
+  }
+}
 function drawPlayer(){
   let scale=1,rot=0;
   if(state==='dying'){
@@ -121,6 +167,11 @@ function drawPlayer(){
   ctx.rotate(player.dir.a+rot);
   // Keep the profile upright when facing left.
   ctx.scale(scale,player.dir===dirs.left ? -scale : scale);
+  if(portrait){
+    drawProfile(ctx,bite-.05);
+    ctx.restore();
+    return;
+  }
   ctx.beginPath();
   ctx.arc(0,0,16,bite,Math.PI*2-bite);
   ctx.strokeStyle='#c8f13c';
@@ -129,16 +180,12 @@ function drawPlayer(){
   ctx.lineTo(2,0);
   ctx.closePath();
   ctx.clip();
-  if(portrait){
-    ctx.drawImage(portrait,-16,-16,32,32);
-  }else{
-    ctx.fillStyle='#c8f13c';
-    ctx.fillRect(-16,-16,32,32);
-    ctx.fillStyle='#100d2c';
-    ctx.font='bold 14px DM Mono';
-    ctx.textAlign='center';
-    ctx.fillText(':D',0,5);
-  }
+  ctx.fillStyle='#c8f13c';
+  ctx.fillRect(-16,-16,32,32);
+  ctx.fillStyle='#100d2c';
+  ctx.font='bold 14px DM Mono';
+  ctx.textAlign='center';
+  ctx.fillText(':D',0,5);
   ctx.restore();
 }
 function loop(now){const dt=Math.min(30,now-last);last=now;update(dt);draw();if(state!=='done')requestAnimationFrame(loop)}
@@ -175,7 +222,7 @@ function togglePause(){
     $('#pauseBtn').textContent='PAUSE';
   }
 }
-window.addEventListener('pagehide',stopCamera);
+window.addEventListener('pagehide',()=>{if(preview.hidden)stopCamera()});
 $('#cameraBtn').onclick=enableCamera;
 $('#playDefaultBtn').onclick=()=>{portrait=null;startGame()};
 $('#againBtn').onclick=startGame;
